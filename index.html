@@ -58,6 +58,9 @@ main{max-width:1240px;margin:auto;padding:18px max(5vw,16px) 60px}
 .sec{background:var(--paper);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}
 .sh{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-align:start;background:none;border:0;padding:14px 16px}
 .sh h2{font-size:19px}
+.shw{display:flex;align-items:center}.shw .sh{flex:1}
+.tedit{min-height:44px;margin-inline-end:12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:4px 12px;font-weight:600;font-size:14px;white-space:nowrap}
+.mv{display:flex;gap:6px}
 .sh .d{display:block;color:var(--mute);font-size:14px;margin-top:2px}
 .sh .fold{width:28px;height:28px;border-radius:50%;background:var(--green2);display:grid;place-items:center;color:var(--green);font-weight:700;transition:transform .2s}
 .sec.closed .fold{transform:rotate(90deg)}
@@ -150,6 +153,7 @@ form.ed input,form.ed select,form.ed textarea{min-height:44px;border:1px solid v
  <select id="fOwner" aria-label="איש קשר"><option value="">כל האנשים</option></select>
  <select id="fPhase" aria-label="שלב"><option value="">כל השלבים</option></select>
  <button class="btn pri" id="addBtn" type="button">＋ משימה</button>
+ <button class="btn" id="addTopicBtn" type="button">＋ נושא</button>
  <button class="btn" id="foldBtn" type="button">פתח הכל</button>
  <button class="btn ghost" id="setBtn" type="button">הגדרות</button>
  <button class="btn ghost" id="csvBtn" type="button">ייצוא לאקסל</button>
@@ -162,7 +166,10 @@ form.ed input,form.ed select,form.ed textarea{min-height:44px;border:1px solid v
 
 <dialog id="dlg"><form class="ed" id="edForm" method="dialog">
  <h3 id="dlgT">עריכת משימה</h3>
- <label>נושא<select name="topic" id="edTopic"></select></label>
+ <div class="two">
+  <label>נושא<input name="topic" list="topicList" required placeholder="בחירה או הקלדת נושא חדש"><datalist id="topicList"></datalist></label>
+  <label>תת-משימה של<select name="parent" id="edParent"></select></label>
+ </div>
  <label>שם המשימה<input name="title" required></label>
  <label>פירוט הפעולה<textarea name="action" rows="3"></textarea></label>
  <label>תוצר (מתי זה "בוצע")<input name="out"></label>
@@ -191,12 +198,27 @@ form.ed input,form.ed select,form.ed textarea{min-height:44px;border:1px solid v
  </div>
 </form></dialog>
 
+<dialog id="topDlg"><form class="ed" id="topForm" method="dialog">
+ <h3 id="topT">עריכת נושא</h3>
+ <label>שם הנושא<input name="name" required maxlength="120"></label>
+ <label>תיאור קצר<textarea name="desc" rows="2"></textarea></label>
+ <label>מיקום ברשימה<select name="pos" id="topPos"></select></label>
+ <div id="topDelBox" style="display:grid;gap:6px"><label>אם מוחקים את הנושא – להעביר את המשימות שלו אל<select name="moveTo" id="topMove"></select></label></div>
+ <div class="acts">
+  <button class="btn pri" type="submit">שמירה</button>
+  <button class="btn" type="button" id="topCancel">ביטול</button>
+  <button class="btn ghost" type="button" id="topDel" style="margin-inline-start:auto;color:var(--red)">מחיקת הנושא</button>
+ </div>
+</form></dialog>
+
 <dialog id="setDlg"><form class="ed" id="setForm" method="dialog">
  <h3>הגדרות</h3>
  <label>מועד פרסום משוער של התוכנית (ות"ל)<input type="date" name="pub" required>
  <span class="hint">כל משימות שלבים ג׳-ד׳ מחושבות מהתאריך הזה. שישי/שבת מוזזים ליום ה׳.</span></label>
  <b>אנשי קשר לכל גורם</b><span class="hint">שמות מופרדים בפסיקים – הם יופיעו לבחירה בעמודת איש הקשר.</span>
  <div id="peopleFields" style="display:grid;gap:8px"></div>
+ <label>הוספת גורם אחראי חדש (לא חובה)<input name="newOrg" placeholder="שם הגורם"></label>
+ <label>אנשי הקשר של הגורם החדש<input name="newOrgPeople" placeholder="שמות מופרדים בפסיקים"></label>
  <div class="acts"><button class="btn pri" type="submit">שמירה</button><button class="btn" type="button" id="setCancel">סגירה</button></div>
 </form></dialog>
 <dialog id="nameDlg"><form class="ed" id="nameForm" method="dialog">
@@ -297,7 +319,7 @@ function fillSelects() {
   set($('#fOrg'), ORGS(), 'כל הגורמים', st.org);
   set($('#fOwner'), st.org ? (people[st.org] || []) : allPeople(), 'כל האנשים', st.owner);
   set($('#fPhase'), PH, 'כל השלבים', st.phase);
-  $('#edTopic').innerHTML = opts(topicOrder(), '');
+  $('#topicList').innerHTML = topicOrder().map(t => `<option value="${esc(t)}">`).join('');
   $('#edOrg').innerHTML = opts(ORGS(), '');
   $('#edStatus').innerHTML = opts(STAT, '');
   $('#edPhase').innerHTML = opts(PH, '');
@@ -323,7 +345,7 @@ function rowHtml(t, n) {
    <div class="det"><dl class="kv">${kv}</dl>
     <div class="notes"><b>הערות ועדכונים</b>${nh || '<div class="hint">אין עדיין הערות.</div>'}
     <div class="addn"><textarea placeholder="הוספת הערה או עדכון…" aria-label="הערה חדשה"></textarea><button class="btn pri" type="button" data-act="note">הוספה</button></div></div>
-    <div class="acts"><button class="btn" type="button" data-act="edit">עריכת המשימה</button></div>
+    <div class="acts"><button class="btn" type="button" data-act="edit">עריכת המשימה</button><span class="mv"><button class="btn" type="button" data-act="up" aria-label="הזזה למעלה">↑ למעלה</button><button class="btn" type="button" data-act="down" aria-label="הזזה למטה">↓ למטה</button></span></div>
    </div></div>`;
 }
 function render() {
@@ -339,8 +361,8 @@ function render() {
     const open = filt || st.openSec.has(tp);
     const desc = (topics.find(x => x.topic === tp) || {}).desc || '';
     return `<section class="sec ${open ? '' : 'closed'}" data-topic="${esc(tp)}">
-     <button class="sh" type="button" data-act="sec" aria-expanded="${open}"><span class="fold">‹</span><span><h2>${esc(tp)}</h2><span class="d">${esc(desc)}</span></span>
-     <span class="mini">${done}/${live}<span class="bar"><i style="width:${live ? done / live * 100 : 0}%"></i></span></span></button>
+     <div class="shw"><button class="sh" type="button" data-act="sec" aria-expanded="${open}"><span class="fold">‹</span><span><h2>${esc(tp)}</h2><span class="d">${esc(desc)}</span></span>
+     <span class="mini">${done}/${live}<span class="bar"><i style="width:${live ? done / live * 100 : 0}%"></i></span></span></button><button class="tedit" type="button" data-tedit="${esc(tp)}">עריכת נושא</button></div>
      <div class="list">${vis.map(t => rowHtml(t, nums[t.id])).join('') || '<div class="empty">אין משימות בנושא הזה</div>'}</div></section>`;
   }).join('');
   const keepFocus = document.activeElement && document.activeElement.closest('.addn') ? document.activeElement.closest('.row')?.dataset.id : null;
@@ -377,6 +399,8 @@ async function save(id, patch) {
 document.addEventListener('click', async e => {
   const tb = e.target.closest('[data-tab]');
   if (tb) { st.tab = tb.dataset.tab; render(); return; }
+  const te = e.target.closest('[data-tedit]');
+  if (te) { openTopic(te.dataset.tedit); return; }
   const dn = e.target.closest('[data-delnote]');
   if (dn) { notes = notes.filter(n => n.id !== dn.dataset.delnote); render(); try { await run('deleteNote', dn.dataset.delnote); } catch (er) { toast('המחיקה נכשלה'); } load(true); return; }
   const a = e.target.closest('[data-act]'); if (!a || a.tagName === 'SELECT') return;
@@ -386,6 +410,7 @@ document.addEventListener('click', async e => {
   if (act === 'open') { st.open.has(t.id) ? st.open.delete(t.id) : st.open.add(t.id); row.classList.toggle('open'); a.setAttribute('aria-expanded', st.open.has(t.id)); }
   if (act === 'toggle') save(t.id, {status: t.status === 'הושלם' ? 'בתהליך' : 'הושלם'});
   if (act === 'edit') openEdit(t);
+  if (act === 'up' || act === 'down') moveTask(t, act === 'up' ? -1 : 1);
   if (act === 'note') {
     const ta = row.querySelector('.addn textarea'); const text = ta.value.trim(); if (!text) return;
     ta.value = '';
@@ -427,6 +452,7 @@ function openEdit(t) {
   const v = t || {topic: st.topic || topicOrder()[0] || '', org: st.org || ORGS()[0], owner: st.owner || '', status: 'טרם החל', phase: 'א'};
   for (const k of ['topic','title','action','out','org','owner','status','dueText','phase','partners','dep','note']) if (f.elements[k]) f.elements[k].value = v[k] || '';
   f.elements.due.value = t && t.due ? t.due : '';
+  fillParent(v.topic, t ? t.id : null, t && t.k === 'S' ? t.parent : '');
   $('#relHint').textContent = t && !t.due && typeof t.rel === 'number' ? `כרגע מחושב ממועד הפרסום: ${fmt(dueOf(t))}. בחירת תאריך תקבע אותו ידנית.` : '';
   dlg.showModal();
 }
@@ -435,18 +461,22 @@ $('#addBtn').addEventListener('click', () => openEdit(null));
 f.addEventListener('submit', async e => {
   e.preventDefault();
   const g = k => (f.elements[k].value || '').trim();
+  const parent = g('parent');
   const data = {topic: g('topic'), title: g('title'), action: g('action'), out: g('out'), org: g('org'), owner: g('owner'), status: g('status'), phase: g('phase'), partners: g('partners'), dep: g('dep'), note: g('note'), dueText: g('dueText')};
   if (!data.title) return;
   const due = g('due');
   if (st.editing) {
     const t = find(st.editing);
     if (due) data.due = due; else if (typeof t.rel !== 'number') data.due = '';
-    dlg.close(); save(st.editing, data);
+    Object.assign(data, parentPatch(t, parent, data.topic));
+    if (data.topic !== t.topic && !parent) data.order = nextOrder(data.topic);
+    dlg.close(); ensureTopic(data.topic); save(st.editing, data);
   } else {
     const same = tasks.filter(t => t.topic === data.topic);
     const order = (same.length ? Math.max(...same.map(t => t.order)) : (tasks.length ? Math.max(...tasks.map(t => t.order)) : 0)) + 0.5;
     const id = 'u' + Date.now().toString(36);
     const t = {...data, id, due, rel: undefined, k: 'M', parent: '', order};
+    Object.assign(t, parentPatch(t, parent, data.topic)); ensureTopic(data.topic);
     tasks.push(t); st.openSec.add(data.topic); saveUi(); dlg.close(); render(); busy++;
     try { await run('saveTask', {...t, rel: '', updatedBy: myName || ''}); toast('נשמר'); } catch (er) { toast('השמירה נכשלה'); }
     busy--; load(true);
@@ -471,6 +501,8 @@ sf.addEventListener('submit', async e => {
   e.preventDefault();
   const v = sf.elements.pub.value; if (!v) return;
   const np = {}; sf.querySelectorAll('[data-org]').forEach(i => { np[i.dataset.org] = i.value.split(/[,،]/).map(x => x.trim()).filter(Boolean); });
+  const no = (sf.elements.newOrg.value || '').trim(); if (no && !np[no]) np[no] = (sf.elements.newOrgPeople.value || '').split(/[,،]/).map(x => x.trim()).filter(Boolean);
+  sf.elements.newOrg.value = ''; sf.elements.newOrgPeople.value = '';
   pub = v; people = np; sd.close(); fillSelects(); render(); busy++;
   try { await run('setMeta', 'pub', v); await run('setMeta', 'people', JSON.stringify(np)); toast('ההגדרות נשמרו'); } catch (er) { toast('השמירה נכשלה'); }
   busy--; load(true);
@@ -486,6 +518,92 @@ $('#csvBtn').addEventListener('click', () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'}));
   a.download = 'חירייה – צק ליסט.csv'; document.body.appendChild(a); a.click(); a.remove();
+});
+
+// ---- topics & ordering ----
+function nextOrder(topic) { const same = tasks.filter(t => t.topic === topic); return (same.length ? Math.max(...same.map(t => t.order)) : (tasks.length ? Math.max(...tasks.map(t => t.order)) : 0)) + 1; }
+function fillParent(topic, selfId, cur) {
+  const mains = tasks.filter(t => t.topic === topic && t.k !== 'S' && t.id !== selfId).sort((a, b) => a.order - b.order);
+  $('#edParent').innerHTML = '<option value="">— משימה ראשית —</option>' + mains.map(m => `<option value="${esc(m.id)}" ${m.id === cur ? 'selected' : ''}>${esc(m.title)}</option>`).join('');
+}
+f.elements.topic.addEventListener('change', () => fillParent(f.elements.topic.value.trim(), st.editing, ''));
+function parentPatch(t, parent, topic) {
+  if (!parent) return t.k === 'S' ? {k: 'M', parent: ''} : {};
+  const p = find(parent); if (!p || p.topic !== topic) return {k: 'M', parent: ''};
+  if (t.k === 'S' && t.parent === parent) return {};
+  const kids = tasks.filter(x => x.parent === parent && x.id !== t.id);
+  const last = Math.max(p.order, ...kids.map(x => x.order));
+  const nxt = tasks.filter(x => x.topic === topic && x.order > last).sort((a, b) => a.order - b.order)[0];
+  return {k: 'S', parent, order: nxt ? (last + nxt.order) / 2 : last + 1};
+}
+function topicList() { const o = topicOrder(); return o.map(tp => ({topic: tp, desc: (topics.find(x => x.topic === tp) || {}).desc || ''})); }
+async function saveTopics(list) { topics = list; busy++; try { await run('setMeta', 'topics', JSON.stringify(list)); } catch (e) { toast('שמירת הנושאים נכשלה'); } busy--; }
+function ensureTopic(tp) { if (tp && !topics.some(x => x.topic === tp)) { const l = topicList(); if (!l.some(x => x.topic === tp)) l.push({topic: tp, desc: ''}); saveTopics(l); } }
+async function saveMany(arr) {
+  if (!arr.length) return;
+  busy++;
+  try { await run('saveTasks', arr.map(x => ({...x, updatedBy: myName || ''}))); }
+  catch (e) { try { for (const x of arr) await run('saveTask', {...x, updatedBy: myName || ''}); } catch (e2) { toast('השמירה נכשלה – נסו שוב'); } }
+  busy--;
+}
+async function moveTask(t, dir) {
+  const group = tasks.filter(x => x.topic === t.topic && (t.k === 'S' ? x.k === 'S' && x.parent === t.parent : x.k !== 'S')).sort((a, b) => a.order - b.order);
+  const i = group.findIndex(x => x.id === t.id), j = i + dir;
+  if (j < 0 || j >= group.length) { toast(dir < 0 ? 'זו כבר הראשונה' : 'זו כבר האחרונה'); return; }
+  const o = group[j];
+  // swap blocks (a main task moves together with its sub-tasks)
+  const block = x => [x, ...(x.k !== 'S' ? tasks.filter(y => y.parent === x.id) : [])].sort((a, b) => a.order - b.order);
+  const first = dir < 0 ? block(t) : block(o), second = dir < 0 ? block(o) : block(t);
+  const base = Math.min(...first.concat(second).map(x => x.order));
+  const seq = first.concat(second), step = 0.001, changes = [];
+  seq.forEach((x, k) => { x.order = base + k * step; changes.push({id: x.id, order: x.order}); });
+  render(); await saveMany(changes); load(true);
+}
+const td = $('#topDlg'), tf = $('#topForm'); let editingTopic = null;
+function openTopic(tp) {
+  editingTopic = tp; const l = topicList();
+  $('#topT').textContent = tp ? 'עריכת נושא' : 'נושא חדש';
+  tf.elements.name.value = tp || ''; tf.elements.desc.value = tp ? (l.find(x => x.topic === tp) || {}).desc || '' : '';
+  const others = l.filter(x => x.topic !== tp);
+  const idx = tp ? l.findIndex(x => x.topic === tp) : l.length;
+  $('#topPos').innerHTML = others.map((x, k) => `<option value="${k}" ${k === idx ? 'selected' : ''}>לפני: ${esc(x.topic)}</option>`).join('') + `<option value="${others.length}" ${idx >= others.length ? 'selected' : ''}>בסוף הרשימה</option>`;
+  $('#topMove').innerHTML = others.map(x => `<option>${esc(x.topic)}</option>`).join('');
+  $('#topDelBox').hidden = !tp; $('#topDel').hidden = !tp;
+  td.showModal();
+}
+$('#addTopicBtn').addEventListener('click', () => openTopic(null));
+$('#topCancel').addEventListener('click', () => td.close());
+tf.addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = tf.elements.name.value.trim(), desc = tf.elements.desc.value.trim(), pos = +tf.elements.pos.value;
+  if (!name) return;
+  const l = topicList();
+  if (name !== editingTopic && l.some(x => x.topic === name)) { toast('כבר יש נושא בשם הזה'); return; }
+  const others = l.filter(x => x.topic !== editingTopic);
+  others.splice(Math.min(pos, others.length), 0, {topic: name, desc});
+  const moved = editingTopic && name !== editingTopic ? tasks.filter(t => t.topic === editingTopic) : [];
+  moved.forEach(t => { t.topic = name; });
+  if (editingTopic && st.openSec.has(editingTopic)) { st.openSec.delete(editingTopic); st.openSec.add(name); }
+  if (st.topic === editingTopic) st.topic = name;
+  if (!editingTopic) st.openSec.add(name);
+  saveUi(); td.close(); fillSelects(); topics = others; render();
+  await saveTopics(others);
+  await saveMany(moved.map(t => ({id: t.id, topic: name})));
+  toast('הנושא נשמר'); load(true);
+});
+$('#topDel').addEventListener('click', async () => {
+  const b = $('#topDel');
+  if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = 'ללחוץ שוב לאישור'; setTimeout(() => { b.dataset.confirm = ''; b.textContent = 'מחיקת הנושא'; }, 4000); return; }
+  b.dataset.confirm = ''; b.textContent = 'מחיקת הנושא';
+  const to = tf.elements.moveTo.value; const moved = tasks.filter(t => t.topic === editingTopic);
+  if (moved.length && !to) { toast('צריך לבחור לאן להעביר את המשימות'); return; }
+  const base = nextOrder(to);
+  moved.sort((a, b) => a.order - b.order).forEach((t, k) => { t.topic = to; t.order = base + k * 0.01; });
+  const l = topicList().filter(x => x.topic !== editingTopic);
+  td.close(); topics = l; fillSelects(); render();
+  await saveTopics(l);
+  await saveMany(moved.map(t => ({id: t.id, topic: to, order: t.order})));
+  toast('הנושא נמחק'); load(true);
 });
 load();
 setInterval(() => { if (!document.hidden && !busy && !document.querySelector('dialog[open]')) load(true); }, 20000);
